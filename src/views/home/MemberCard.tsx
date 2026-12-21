@@ -2,7 +2,7 @@ import type { Member, MemberCardTheme } from "@/types/member";
 import { LolbitCard } from "./cards/LolbitCard";
 import { NothingCard } from "./cards/NothingCard";
 import { ValkiriaCard } from "./cards/ValkiriaCard";
-import { HaterCard } from "./cards/HaterCard";
+import { LuxCard } from "./cards/LuxCard";
 import { StarkCard } from "./cards/StarkCard";
 import { MangleCard } from "./cards/MangleCard";
 import { DarkyCard } from "./cards/DarkyCard";
@@ -24,8 +24,8 @@ export function MemberCard(props: { m: Member; t: MemberCardTheme; copied: strin
       return <NothingCard {...props} />;
     case "valkiria":
       return <ValkiriaCard {...props} />;
-    case "hater":
-      return <HaterCard {...props} />;
+    case "lux":
+      return <LuxCard {...props} />;
     case "stark":
       return <StarkCard {...props} />;
     case "mangle":

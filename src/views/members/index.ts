@@ -1,8 +1,8 @@
-import type { ComponentType } from "react";
+﻿import type { ComponentType } from "react";
 import type { Member } from "@/data/members";
 
 import { DefaultProfile } from "./DefaultProfile";
-import { HaterProfile } from "./HaterProfile";
+import { LuxProfile } from "./LuxuriumProfile";
 import { LolbitProfile } from "./LolbitProfile";
 import { ValkiriaProfile } from "./ValkiriaProfile";
 import { DarkyProfile } from "./DarkyProfile";
@@ -17,7 +17,7 @@ export type MemberViewProps = { member: Member };
 
 const MEMBER_COMPONENTS: Record<string, ComponentType<MemberViewProps>> = {
   lolbit: LolbitProfile,
-  hater: HaterProfile,
+  lux: LuxProfile,
   valkiria: ValkiriaProfile,
   darky: DarkyProfile,
   nothing: NothingProfile,

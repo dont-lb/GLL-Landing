@@ -226,18 +226,19 @@ export const members: Member[] = [
   {
     slug: "lux",
     displayName: "Luxurium",
-    role: "Violet Crown // Aura Sovereign",
-    status: "AURA // ONLINE",
-    quote: "Let the light crown the worthy.",
-    discord: "luxurium",
+    discord: "nokilljoy",
+    discordDisplayName: "❥ D E V O T I O N",
     avatar: { src: "/images/members/lux/char-01.jpg", alt: "Luxurium" },
     description:
-      "Soberanía violeta. Auras, destellos y un escenario que responde al pulso.",
-    tags: ["aura", "violet", "champions"],
+      "Server designer, Discord bot developer y aspiring artist. Antes conocido como Lux.",
+    tags: ["server-designer", "bot-dev", "artist", "lux"],
     faction: "VOID",
     order: 5,
     cardSize: "wide",
     visible: true,
+    status: "I Can Handle Change",
+    role: "Server Designer // Bot Dev // Aspiring Artist",
+    quote: "Teníaste razón, lo haré por ti, y también por mi.",
     theme: {
       primary: "#a855f7",
       secondary: "#e879f9",
@@ -252,7 +253,7 @@ export const members: Member[] = [
       effects: { scanlines: false, noise: false, glitch: false, glow: "strong" },
       card: {
         accent: "#a855f7",
-        tag: "[ AURA // CROWN ]",
+        tag: "[ DESIGNER // DEV ]",
         tagClass: "border-purple-400/40 text-purple-200 bg-purple-500/10",
         statusColor: "text-purple-300",
       },
@@ -261,13 +262,13 @@ export const members: Member[] = [
     seo: {
       title: "Luxurium // GLL",
       description:
-        "Violet Crown // Aura Sovereign. Let the light crown the worthy.",
+        "Server Designer // Bot Dev // Aspiring Artist",
     },
     integrations: {
-      lanyardUserId: "",
+      lanyardUserId: "861685784821628938",
     },
     experience: {
-      component: "LuxProfile",
+      component: "LuxuriumProfile",
       kind: "immersive",
       capabilities: ["audio", "lanyard", "gallery", "editorial", "canvas"],
     },

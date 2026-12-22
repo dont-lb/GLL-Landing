@@ -136,6 +136,7 @@ export interface Member {
   quote?: string;
   isLeader?: boolean;
   discord?: string;
+  discordDisplayName?: string;
 
   /* ── Perfil ─────────────────────────────────────────────────────── */
   avatar: MemberAvatar;

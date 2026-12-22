@@ -31,7 +31,7 @@ const GALLERY_IMAGES = [
 ] as const;
 
 // Palette: Strictly Purple/Violet
-const COLORS = {
+export const COLORS = {
   deepVioletBlack: "#07050d",
   darkPurple: "#1a0d2a",
   violetMidnight: "#1e293b",
@@ -52,7 +52,7 @@ export function LuxProfile({ member }: { member: Member }) {
   const [beatTrigger, setBeatTrigger] = useState(0);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
-  const rafRef = useRef<number>();
+  const rafRef = useRef<number>(0);
   const lastBeatTimeRef = useRef<number>(0);
 
   const menuEnter = useCallback(() => {
@@ -201,7 +201,7 @@ export function LuxProfile({ member }: { member: Member }) {
   );
 }
 
-// Custom hook for Lanyard API with WebSocket support
+// Custom hook for Lanyard API
 function useLanyardData(userId?: string, fallbackName: string = "Luxurium") {
   const [data, setData] = useState<{ avatar: string | null; displayName: string | null }>({
     avatar: null,
@@ -212,7 +212,6 @@ function useLanyardData(userId?: string, fallbackName: string = "Luxurium") {
     if (!userId) return;
 
     let alive = true;
-    let ws: WebSocket | null = null;
     const controller = new AbortController();
 
     const fetchData = async () => {
@@ -231,7 +230,6 @@ function useLanyardData(userId?: string, fallbackName: string = "Luxurium") {
           const ext = u.avatar.startsWith("a_") ? "gif" : "png";
           avatarUrl = `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.${ext}?size=512`;
         } else {
-          // Fallback to local avatar
           avatarUrl = "/images/members/lux/char-01.jpg";
         }
 
@@ -240,7 +238,6 @@ function useLanyardData(userId?: string, fallbackName: string = "Luxurium") {
           displayName: u.global_name || u.username || null,
         });
       } catch {
-        // Handle silently - use fallback
         if (alive) {
           setData({
             avatar: "/images/members/lux/char-01.jpg",
@@ -250,26 +247,6 @@ function useLanyardData(userId?: string, fallbackName: string = "Luxurium") {
       }
     };
 
-    // Try WebSocket for real-time updates (if supported)
-    try {
-      ws = new WebSocket("wss://api.lanyard.rest/v1/lists");
-      ws.onopen = () => {
-        ws?.send(JSON.stringify({ op: 2, d: { subscriptions: [`${userId}`] } }));
-      };
-      ws.onmessage = (event) => {
-        try {
-          const msg = JSON.parse(event.data);
-          if (msg.t === "PROFILE_UPDATE") {
-            fetchData();
-          }
-        } catch {
-          // Ignore malformed messages
-        }
-      };
-    } catch {
-      // WebSocket not supported, fall back to polling
-    }
-
     fetchData();
     const interval = setInterval(fetchData, 30000);
 
@@ -277,7 +254,6 @@ function useLanyardData(userId?: string, fallbackName: string = "Luxurium") {
       alive = false;
       controller.abort();
       clearInterval(interval);
-      if (ws) ws.close();
     };
   }, [userId, fallbackName]);
 
@@ -300,11 +276,9 @@ function MenuScene({ audioLevel, beatTrigger, onEnter }: {
       <Canvas camera={{ position: [0, 0, 6], fov: 45 }}>
         <color attach="background" args={[COLORS.deepVioletBlack]} />
 
-        {/* Ambient lights */}
         <ambientLight intensity={0.2} color={COLORS.lavenderPurple} />
         <ambientLight intensity={0.1} color={COLORS.icyVioletWhite} />
 
-        {/* Main directional lights with audio reactivity */}
         <directionalLight
           position={[10 * Math.sin(Date.now() * 0.0005), 10, 10 * Math.cos(Date.now() * 0.0005)]}
           intensity={0.8 + audioLevel * 0.5 + beatTrigger * 0.3}
@@ -316,13 +290,10 @@ function MenuScene({ audioLevel, beatTrigger, onEnter }: {
           color={COLORS.electricPurple}
         />
 
-        {/* Floating Central Object */}
         <CentralFloatingObject audioLevel={audioLevel} beatTrigger={beatTrigger} hovered={hovered} />
 
-        {/* Particle field */}
         <ParticleField audioLevel={audioLevel} count={200} />
 
-        {/* Contact shadows */}
         <ContactShadows
           position={[0, 0, 0]}
           opacity={0.3}
@@ -331,10 +302,8 @@ function MenuScene({ audioLevel, beatTrigger, onEnter }: {
           color={COLORS.electricPurple}
         />
 
-        {/* Environment */}
-        <Environment preset="dusk" />
+        <Environment preset="sunset" />
 
-        {/* Postprocessing */}
         <EffectComposer>
           <Bloom
             luminanceThreshold={0.1}
@@ -342,11 +311,9 @@ function MenuScene({ audioLevel, beatTrigger, onEnter }: {
             height={300}
             intensity={0.8 + audioLevel * 0.3}
           />
-          <Vignette intensity={0.5} opacity={[0, 0.5]} />
-          <ChromaticAberration aberrationIntensity={0.01 + audioLevel * 0.005} />
+          <Vignette opacity={0.5} />
         </EffectComposer>
 
-        {/* Controls */}
         <OrbitControls
           enableZoom={false}
           enablePan={false}
@@ -356,7 +323,6 @@ function MenuScene({ audioLevel, beatTrigger, onEnter }: {
         />
       </Canvas>
 
-      {/* UI Overlay */}
       <motion.div
         className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none"
         initial={{ opacity: 1 }}
@@ -416,29 +382,21 @@ function CentralFloatingObject({ audioLevel, beatTrigger, hovered }: {
 
     const time = clock.getElapsedTime();
 
-    // Floating animation with audio reactivity
     const floatY = Math.sin(time * 1.2) * 0.3 + audioLevel * 0.2;
     const rotationY = time * 0.2;
     const rotationX = Math.sin(time * 0.5) * 0.1;
 
-    // Beat-triggered shake
     const shake = beatTrigger > 0 ? Math.sin(time * 50) * 0.05 : 0;
 
     meshRef.current.position.y = floatY;
     meshRef.current.rotation.x = rotationX;
     meshRef.current.rotation.y = rotationY;
     meshRef.current.scale.setScalar(1 + shake + (hovered ? 0.05 : 0));
-
-    // Pulse material
-    if (meshRef.current.material) {
-      meshRef.current.material.emissiveIntensity = 0.6 + audioLevel * 0.4 + beatTrigger * 0.1;
-    }
   });
 
   return (
-    <Float speed={0.5} rotation={[0.3, 0, 0]} floatingIntensity={0.3}>
+    <Float speed={0.5} rotation={[0.3, 0, 0]} floatIntensity={0.3}>
       <group>
-        {/* Main object - Geometric crystal */}
         <mesh ref={meshRef} position={[0, 0, 0]}>
           <icosahedronGeometry args={[1.5, 4]} />
           <meshStandardMaterial
@@ -452,7 +410,6 @@ function CentralFloatingObject({ audioLevel, beatTrigger, hovered }: {
           />
         </mesh>
 
-        {/* Inner glow sphere */}
         <mesh>
           <sphereGeometry args={[1.2, 32, 32]} />
           <meshBasicMaterial
@@ -462,33 +419,27 @@ function CentralFloatingObject({ audioLevel, beatTrigger, hovered }: {
           />
         </mesh>
 
-        {/* Electric sparkles */}
         <Sparkles
           count={150}
           opacity={0.6 + audioLevel * 0.4}
           color={COLORS.magentaLila}
           size={1.5}
-          sizeVariance={1}
-          fade={true}
-          sync={beatTrigger > 0}
         />
 
-        {/* Outer sparkles */}
         <Sparkles
           count={50}
           opacity={0.3}
           color={COLORS.icyVioletWhite}
           size={2}
-          sizeVariance={1.5}
         />
       </group>
     </Float>
   );
 }
 
-// Particle field component
+// Particle field component using PointsMaterial
 function ParticleField({ audioLevel, count }: { audioLevel: number; count: number }) {
-  const particlesRef = useRef<THREE.Points>(null!);
+  const pointsRef = useRef<THREE.Points>(null!);
 
   const particles = useMemo(() => {
     const positions = new Float32Array(count * 3);
@@ -501,23 +452,21 @@ function ParticleField({ audioLevel, count }: { audioLevel: number; count: numbe
   }, [count]);
 
   useFrame(({ clock }) => {
-    if (particlesRef.current) {
+    if (pointsRef.current) {
       const time = clock.getElapsedTime();
-      particlesRef.current.rotation.y = time * 0.02;
-      particlesRef.current.material.opacity = 0.2 + audioLevel * 0.15;
+      pointsRef.current.rotation.y = time * 0.02;
+      const material = pointsRef.current.material as THREE.PointsMaterial;
+      material.opacity = 0.2 + audioLevel * 0.15;
     }
   });
 
   return (
-    <points ref={particlesRef}>
-      <bufferGeometry>
-        <bufferAttribute
-          attach="attributes-position"
-          count={count}
-          array={particles}
-          itemSize={3}
-        />
-      </bufferGeometry>
+    <group ref={pointsRef as any}>
+      <primitive object={(() => {
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute('position', new THREE.BufferAttribute(particles, 3));
+        return geom;
+      })()} />
       <pointsMaterial
         color={COLORS.lavenderPurple}
         size={0.3}
@@ -526,7 +475,7 @@ function ParticleField({ audioLevel, count }: { audioLevel: number; count: numbe
         opacity={0.2 + audioLevel * 0.15}
         blending={THREE.AdditiveBlending}
       />
-    </points>
+    </group>
   );
 }
 
@@ -543,7 +492,7 @@ function AristocracyScene({ audioLevel, beatTrigger, onBack, onGoToStadium, lany
 }) {
   const [clicked, setClicked] = useState(false);
   const [lightningNodes, setLightningNodes] = useState<Array<{ id: number; x: number; y: number; z: number }>>([]);
-  const lightningTimeoutRef = useRef<NodeJS.Timeout>();
+  const lightningTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     if (clicked) {
@@ -571,7 +520,6 @@ function AristocracyScene({ audioLevel, beatTrigger, onBack, onGoToStadium, lany
       <Canvas camera={{ position: [0, 2, 8], fov: 50 }}>
         <color attach="background" args={[COLORS.deepVioletBlack]} />
 
-        {/* Lights */}
         <ambientLight intensity={0.25} color={COLORS.violetMidnight} />
         <directionalLight
           position={[15, 25, 10]}
@@ -585,16 +533,12 @@ function AristocracyScene({ audioLevel, beatTrigger, onBack, onGoToStadium, lany
           color={COLORS.lavenderPurple}
         />
 
-        {/* Aristocracy Environment */}
         <AristocracyEnvironment audioLevel={audioLevel} beatTrigger={beatTrigger} />
 
-        {/* Contact Shadows */}
-        <ContactShadows position={[0, 0, 0]} opacity={0.25} scale={20} blur={4} color={COLORS.deepPurple} />
+        <ContactShadows position={[0, 0, 0]} opacity={0.25} scale={20} blur={4} />
 
-        {/* Environment */}
         <Environment preset="sunset" />
 
-        {/* Postprocessing */}
         <EffectComposer>
           <Bloom
             luminanceThreshold={0.1}
@@ -602,11 +546,10 @@ function AristocracyScene({ audioLevel, beatTrigger, onBack, onGoToStadium, lany
             height={300}
             intensity={0.9 + audioLevel * 0.3}
           />
-          <Vignette intensity={0.4} opacity={[0, 0.6]} />
-          <ChromaticAberration aberrationIntensity={0.015} />
+          <Vignette opacity={0.6} />
+          <ChromaticAberration />
         </EffectComposer>
 
-        {/* Controls */}
         <OrbitControls
           enableZoom={true}
           enablePan={true}
@@ -617,34 +560,20 @@ function AristocracyScene({ audioLevel, beatTrigger, onBack, onGoToStadium, lany
         />
       </Canvas>
 
-      {/* ARISTOCRACY Title - 3D Text */}
       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
         <motion.div
           className="cursor-pointer"
           onClick={() => setClicked(true)}
           onDoubleClick={() => setClicked(true)}
         >
-          <text3D
-            fontSize={2.2}
-            depth={0.2}
-            bevelEnabled={true}
-            bevelThickness={0.08}
-            bevelSize={0.04}
-            color={COLORS.magentaLila}
-            emissive={COLORS.lavenderPurple}
-            emissiveIntensity={0.5 + audioLevel * 0.5 + beatTrigger * 0.3}
-          >
-            ARISTOCRACY
-          </text3D>
+          <AristocracyTitle audioLevel={audioLevel} beatTrigger={beatTrigger} />
         </motion.div>
 
-        {/* Lightning effects */}
         {clicked && lightningNodes.map((node) => (
           <LightningStrike key={node.id} x={node.x} y={node.y} z={node.z} audioLevel={audioLevel} />
         ))}
       </div>
 
-      {/* Navigation */}
       <div className="absolute bottom-10 flex gap-4">
         <motion.button
           onClick={onBack}
@@ -665,6 +594,34 @@ function AristocracyScene({ audioLevel, beatTrigger, onBack, onGoToStadium, lany
   );
 }
 
+// Aristocracy 3D Title component
+function AristocracyTitle({ audioLevel, beatTrigger }: {
+  audioLevel: number;
+  beatTrigger: number;
+}) {
+  const meshRef = useRef<THREE.Mesh>(null!);
+
+  useFrame(({ clock }) => {
+    if (!meshRef.current) return;
+    const time = clock.getElapsedTime();
+    meshRef.current.rotation.y = time * 0.1;
+    if (meshRef.current.material) {
+      (meshRef.current.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.5 + audioLevel * 0.5 + beatTrigger * 0.3;
+    }
+  });
+
+  return (
+    <Text
+      fontSize={2.2}
+      color={COLORS.magentaLila}
+      anchorX="center"
+      anchorY="middle"
+    >
+      ARISTOCRACY
+    </Text>
+  );
+}
+
 // Aristocracy 3D Environment
 function AristocracyEnvironment({ audioLevel, beatTrigger }: {
   audioLevel: number;
@@ -672,9 +629,8 @@ function AristocracyEnvironment({ audioLevel, beatTrigger }: {
 }) {
   return (
     <>
-      {/* Floating crystalline structures - arranged in a ring */}
       {Array.from({ length: 16 }).map((__, i) => (
-        <Float key={i} speed={0.3 + i * 0.05} rotation={[0, 0, 0.5]}>
+        <Float key={i} speed={0.3 + i * 0.05} rotation={[0, 0, 0.5]} floatIntensity={0.2}>
           <mesh
             position={[
               Math.cos(i * Math.PI * 2 / 16) * 10,
@@ -696,10 +652,8 @@ function AristocracyEnvironment({ audioLevel, beatTrigger }: {
         </Float>
       ))}
 
-      {/* Central dark tree/structure */}
       <CentralStructure audioLevel={audioLevel} beatTrigger={beatTrigger} />
 
-      {/* Glowing sphere at top */}
       <mesh position={[0, 8, 0]}>
         <sphereGeometry args={[1.5, 32, 32]} />
         <meshBasicMaterial
@@ -716,13 +670,11 @@ function AristocracyEnvironment({ audioLevel, beatTrigger }: {
         />
       </mesh>
 
-      {/* Ambient sparkles */}
       <Sparkles
         count={150}
         opacity={0.3 + audioLevel * 0.2}
         color={COLORS.luminousLavender}
         size={1.2}
-        sizeVariance={0.8}
       />
     </>
   );
@@ -733,26 +685,21 @@ function CentralStructure({ audioLevel, beatTrigger }: {
   audioLevel: number;
   beatTrigger: number;
 }) {
-  const trunkRef = useRef<THREE.Group>(null!);
+  const meshRef = useRef<THREE.Mesh>(null!);
 
   useFrame(({ clock }) => {
-    if (!trunkRef.current) return;
+    if (!meshRef.current) return;
     const time = clock.getElapsedTime();
-
-    // Slight pulsating with audio
     const scale = 1 + 0.05 * Math.sin(time * 2) + audioLevel * 0.02;
-    trunkRef.current.scale.setScalar(scale);
-
-    // Trunk material pulse
-    if (trunkRef.current.children[0]?.material) {
-      trunkRef.current.children[0].material.emissiveIntensity = 0.3 + audioLevel * 0.4 + beatTrigger * 0.2;
+    meshRef.current.scale.setScalar(scale);
+    if (meshRef.current.material) {
+      (meshRef.current.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.3 + audioLevel * 0.4 + beatTrigger * 0.2;
     }
   });
 
   return (
-    <group ref={trunkRef} position={[0, 0, 0]}>
-      {/* Trunk */}
-      <mesh position={[0, -1.5, 0]}>
+    <group position={[0, 0, 0]}>
+      <mesh ref={meshRef} position={[0, -1.5, 0]}>
         <cylinderGeometry args={[0.3, 0.4, 3, 8, 1]} />
         <meshStandardMaterial
           color={COLORS.darkPurple}
@@ -763,12 +710,11 @@ function CentralStructure({ audioLevel, beatTrigger }: {
         />
       </mesh>
 
-      {/* Branches */}
       {Array.from({ length: 8 }).map((__, i) => {
         const angle = (i / 8) * Math.PI * 2;
         const height = -1 + (i / 7) * 4;
         return (
-          <Float key={i} speed={0.4 + i * 0.1} rotation={[0, 0, 0.2]}>
+          <Float key={i} speed={0.4 + i * 0.1} rotation={[0, 0, 0.2]} floatIntensity={0.2}>
             <mesh position={[
               Math.cos(angle) * 0.5,
               height,
@@ -788,32 +734,6 @@ function CentralStructure({ audioLevel, beatTrigger }: {
   );
 }
 
-// 3D text component
-function text3D({ children, fontSize, depth, bevelEnabled, bevelThickness, bevelSize, color, emissive, emissiveIntensity }: {
-  children: React.ReactNode;
-  fontSize: number;
-  depth: number;
-  bevelEnabled: boolean;
-  bevelThickness: number;
-  bevelSize: number;
-  color: string;
-  emissive: string;
-  emissiveIntensity: number;
-}) {
-  return (
-    <Text
-      fontSize={fontSize}
-      anchor="center"
-      maxLength={10}
-      color={color}
-      emissive={emissive}
-      emissiveIntensity={emissiveIntensity}
-    >
-      {children as string}
-    </Text>
-  );
-}
-
 // ============================================================================
 // STADIUM SCENE - 2023 Finisher Style
 // ============================================================================
@@ -825,6 +745,8 @@ function StadiumScene({ audioLevel, beatTrigger, onBack, lanyardData }: {
   lanyardData: { avatar: string | null; displayName: string | null };
 }) {
   const cameraControlsRef = useRef<any>(null!);
+  const avatarUrl = lanyardData.avatar || "/images/members/lux/char-01.jpg";
+  const [avatarTexture] = useTexture([avatarUrl]);
 
   // Auto-camera flythrough on mount
   useEffect(() => {
@@ -837,30 +759,20 @@ function StadiumScene({ audioLevel, beatTrigger, onBack, lanyardData }: {
     return () => clearTimeout(timeout);
   }, []);
 
-  const avatarUrl = lanyardData.avatar || "/images/members/lux/char-01.jpg";
-
   return (
     <div className="fixed inset-0">
       <Canvas camera={{ position: [0, 5, 12], fov: 45 }}>
         <color attach="background" args={[COLORS.deepVioletBlack]} />
 
-        {/* Lights */}
         <ambientLight intensity={0.3} color={COLORS.lavenderPurple} />
         <ambientLight intensity={0.1} color={COLORS.violetMidnight} />
 
-        {/* Spotlight rig */}
         <StadiumLights audioLevel={audioLevel} beatTrigger={beatTrigger} />
 
-        {/* Stadium environment */}
-        <StadiumEnvironment audioLevel={audioLevel} avatarUrl={avatarUrl} />
+        <StadiumAudience audioLevel={audioLevel} avatarTexture={avatarTexture} />
 
-        {/* Contact Shadows */}
-        <ContactShadows position={[0, 0, 0]} opacity={0.2} scale={30} blur={4} color={COLORS.electricPurple} />
+        <Environment preset="sunset" />
 
-        {/* Environment */}
-        <Environment preset="dusk" />
-
-        {/* Postprocessing */}
         <EffectComposer>
           <Bloom
             luminanceThreshold={0.1}
@@ -868,18 +780,15 @@ function StadiumScene({ audioLevel, beatTrigger, onBack, lanyardData }: {
             height={400}
             intensity={0.8 + audioLevel * 0.3}
           />
-          <Vignette intensity={0.5} opacity={[0, 0.7]} />
+          <Vignette opacity={0.7} />
           <DepthOfField focusDistance={0} bokehScale={0.5} />
         </EffectComposer>
 
-        {/* Controls */}
         <CameraControls ref={cameraControlsRef} />
       </Canvas>
 
-      {/* LUX title visible from above */}
       <LuxTitleAbove />
 
-      {/* Navigation */}
       <div className="absolute bottom-10 flex gap-4">
         <motion.button
           onClick={onBack}
@@ -914,7 +823,7 @@ function StadiumLights({ audioLevel, beatTrigger }: {
             />
             <mesh position={[-2, 0, 0]}>
               <sphereGeometry args={[0.4, 12, 12]} />
-              <meshBasicMaterial
+              <meshStandardMaterial
                 color={COLORS.lavenderPurple}
                 emissive={COLORS.electricPurple}
                 emissiveIntensity={0.5}
@@ -927,16 +836,14 @@ function StadiumLights({ audioLevel, beatTrigger }: {
   );
 }
 
-// Stadium environment with audience and screens
-function StadiumEnvironment({ audioLevel, avatarUrl }: {
+// Stadium audience with screens
+function StadiumAudience({ audioLevel, avatarTexture }: {
   audioLevel: number;
-  avatarUrl: string;
+  avatarTexture: THREE.Texture;
 }) {
-  const [textures] = useTexture([avatarUrl]);
-
   return (
     <>
-      {/* Central stage */}
+      {/* Stage floor */}
       <mesh position={[0, 1.2, 0]} receiveShadow>
         <boxGeometry args={[4, 0.5, 4]} />
         <meshStandardMaterial
@@ -953,22 +860,18 @@ function StadiumEnvironment({ audioLevel, avatarUrl }: {
         <boxGeometry args={[8, 4, 0.2]} />
         <meshStandardMaterial
           color={0x111111}
-          metalness={0.8}
-          roughness={0.1}
           emissive={COLORS.lavenderPurple}
           emissiveIntensity={0.4}
-          map={textures[0]}
+          map={avatarTexture}
         />
       </mesh>
 
-      {/* Avatar screens */}
+      {/* Gallery screens */}
       {GALLERY_IMAGES.map((img, i) => (
         <mesh key={i} position={[-10 + i * 5, 3, 1.5]}>
           <boxGeometry args={[3, 2, 0.15]} />
           <meshStandardMaterial
             color={0x111111}
-            metalness={0.7}
-            roughness={0.2}
             emissive={COLORS.lavenderPurple}
             emissiveIntensity={0.3}
             map={new THREE.TextureLoader().load(img)}
@@ -986,59 +889,14 @@ function StadiumEnvironment({ audioLevel, avatarUrl }: {
         />
       </mesh>
 
-      {/* Ambient sparkles */}
+      {/* Sparkles */}
       <Sparkles
         count={300}
         opacity={0.3 + audioLevel * 0.2}
         color={COLORS.luminousLavender}
         size={0.8}
-        sizeVariance={0.5}
       />
     </>
-  );
-}
-
-// Optimized instanced audience
-function InstancedAudience({ audioLevel }: { audioLevel: number }) {
-  const { count } = useState(100);
-  const meshRef = useRef<THREE.InstancedMesh>(null!);
-
-  const dummy = useMemo(() => new THREE.Object3D(), []);
-  const colors = useMemo(() => [
-    COLORS.darkPurple,
-    COLORS.violetMidnight,
-    COLORS.deepVioletBlack,
-  ], []);
-
-  useFrame(({ clock }) => {
-    const time = clock.getElapsedTime();
-    if (meshRef.current) {
-      for (let i = 0; i < count; i++) {
-        const scale = 0.8 + audioLevel * 0.2;
-        dummy.position.set(
-          (Math.random() - 0.5) * 50,
-          0.7,
-          (Math.random() - 0.5) * 80
-        );
-        dummy.rotation.y = Math.sin(time + i) * 0.1;
-        dummy.scale.setScalar(scale);
-        dummy.updateMatrix();
-        meshRef.current.setMatrixAt(i, dummy.matrix);
-      }
-      meshRef.current.instanceMatrix.needsUpdate = true;
-    }
-  });
-
-  return (
-    <instancedMesh ref={meshRef} count={count}>
-      <boxGeometry args={[0.3, 1.3, 0.3]} />
-      <meshStandardMaterial
-        vertexColors={false}
-        color={colors[0]}
-        emissive={COLORS.lavenderPurple}
-        emissiveIntensity={0.1 + audioLevel * 0.1}
-      />
-    </instancedMesh>
   );
 }
 
@@ -1048,12 +906,9 @@ function LuxTitleAbove() {
     <mesh position={[0, 15, -30]}>
       <Text
         fontSize={4}
-        anchor="center"
-        maxWidth={30}
         color={COLORS.magentaLila}
-        emissive={COLORS.lavenderPurple}
-        emissiveIntensity={0.4}
-        opacity={0.7}
+        anchorX="center"
+        anchorY="middle"
       >
         LUX
       </Text>
@@ -1068,13 +923,13 @@ function LightningStrike({ x, y, z, audioLevel }: {
   z: number;
   audioLevel: number;
 }) {
-  const lineRef = useRef<THREE.Line>(null!);
+  const lineRef = useRef<any>(null!);
   const [segments, setSegments] = useState<number[]>([]);
 
   useEffect(() => {
     const newSegments: number[] = [];
-    const count = 10 + Math.floor(Math.random() * 20);
-    for (let i = 0; i < count; i++) {
+    const segCount = 10 + Math.floor(Math.random() * 20);
+    for (let i = 0; i < segCount; i++) {
       newSegments.push(
         x + (Math.random() - 0.5) * 2,
         y + i * 0.2 + Math.random() * 0.3,
@@ -1092,40 +947,22 @@ function LightningStrike({ x, y, z, audioLevel }: {
   });
 
   return (
-    <line ref={lineRef}>
-      <bufferGeometry>
-        <bufferAttribute
-          attach="attributes-position"
-          count={segments.length / 3}
-          array={new Float32Array(segments)}
-          itemSize={3}
-        />
-      </bufferGeometry>
-      <lineBasicMaterial
-        color={COLORS.magentaLila}
-        transparent
-        opacity={0.8}
-        blending={THREE.AdditiveBlending}
-      />
-    </line>
+    <group>
+      {segments.length > 0 && (
+        <primitive object={new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(
+            segments.map((v, i) => new THREE.Vector3(v, segments[i + 1], segments[i + 2])).filter((_, i) => i % 3 === 0)
+          ),
+          new THREE.LineBasicMaterial({
+            color: COLORS.magentaLila,
+            transparent: true,
+            opacity: 0.8,
+            blending: THREE.AdditiveBlending,
+          })
+        )} />
+      )}
+    </group>
   );
 }
-
-// ============================================================================
-// COLORS CONSTANT
-// ============================================================================
-
-export const COLORS = {
-  deepVioletBlack: "#07050d",
-  darkPurple: "#1a0d2a",
-  violetMidnight: "#1e293b",
-  lavenderPurple: "#a855f7",
-  electricPurple: "#8b5cf6",
-  magentaLila: "#e879f9",
-  luminousLavender: "#c084fc",
-  icyVioletWhite: "#f5f3ff",
-  neonViolet: "#d8b4fe",
-  softViolet: "#ddd6fe",
-};
 
 export default LuxProfile;

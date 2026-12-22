@@ -238,7 +238,7 @@ export const members: Member[] = [
     visible: true,
     status: "I Can Handle Change",
     role: "Server Designer // Bot Dev // Aspiring Artist",
-    quote: "Teníaste razón, lo haré por ti, y también por mi.",
+    quote: "Tenías razón, lo haré por ti, y también por mí.",
     theme: {
       primary: "#a855f7",
       secondary: "#e879f9",

@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import {
   OrbitControls,
   Environment,
@@ -12,10 +12,11 @@ import {
   CameraControls,
   useTexture,
 } from "@react-three/drei";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import type { Member } from "@/data/members";
-import { EffectComposer, Bloom, Vignette, ChromaticAberration, DepthOfField } from "@react-three/postprocessing";
+import { EffectComposer, Bloom, Vignette } from "@react-three/postprocessing";
 import * as THREE from "three";
+import React, { Suspense } from "react";
 
 type SceneType = "menu" | "aristocracy" | "stadium";
 
@@ -43,6 +44,49 @@ export const COLORS = {
   neonViolet: "#d8b4fe",
   softViolet: "#ddd6fe",
 };
+
+// Simple error boundary component
+class SceneErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch() {
+    // Suppress errors to prevent full-page crash
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return null;
+    }
+    return this.props.children;
+  }
+}
+
+function CameraRig({ scene }: { scene: SceneType }) {
+  const { camera } = useThree();
+
+  useEffect(() => {
+    if (scene === "menu") {
+      camera.position.set(0, 0, 6);
+      camera.lookAt(0, 0, 0);
+    } else if (scene === "aristocracy") {
+      camera.position.set(0, 2, 8);
+      camera.lookAt(0, 1.5, 0);
+    } else {
+      camera.position.set(0, 5, 12);
+      camera.lookAt(0, 2, 0);
+    }
+    camera.updateProjectionMatrix();
+  }, [scene, camera]);
+
+  return null;
+}
 
 export function LuxProfile({ member }: { member: Member }) {
   const [scene, setScene] = useState<SceneType>("menu");
@@ -173,37 +217,161 @@ export function LuxProfile({ member }: { member: Member }) {
 
   return (
     <div style={{ perspective: 1500, minHeight: "100vh", background: COLORS.deepVioletBlack, overflow: "hidden" }}>
-      <AnimatePresence mode="wait">
-        {scene === "menu" && (
-          <MenuScene
-            key="menu"
-            audioLevel={audioLevel}
-            beatTrigger={beatTrigger}
-            onEnter={menuEnter}
-          />
-        )}
+      {/* Persistent Canvas - only one instance */}
+      <Canvas camera={{ position: [0, 0, 6], fov: 45 }}>
+        <color attach="background" args={[COLORS.deepVioletBlack]} />
 
-        {scene === "aristocracy" && (
-          <AristocracyScene
-            key="aristocracy"
-            audioLevel={audioLevel}
-            beatTrigger={beatTrigger}
-            onBack={goBack}
-            onGoToStadium={menuGoToStadium}
-            lanyardData={lanyardData}
-          />
-        )}
+        <ambientLight intensity={0.2} color={COLORS.lavenderPurple} />
+        <ambientLight intensity={0.1} color={COLORS.icyVioletWhite} />
+
+        <directionalLight
+          position={[10 * Math.sin(Date.now() * 0.0005), 10, 10 * Math.cos(Date.now() * 0.0005)]}
+          intensity={0.8 + audioLevel * 0.5 + beatTrigger * 0.3}
+          color={COLORS.magentaLila}
+        />
+        <directionalLight
+          position={[-5, 5, -5]}
+          intensity={0.4 + audioLevel * 0.3}
+          color={COLORS.electricPurple}
+        />
+
+        <Environment preset="sunset" />
+        <CameraRig scene={scene} />
+
+        <SceneErrorBoundary>
+          <Suspense fallback={null}>
+            {scene === "menu" && (
+              <MenuSceneContent audioLevel={audioLevel} beatTrigger={beatTrigger} />
+            )}
+
+            {scene === "aristocracy" && (
+              <AristocracySceneContent
+                audioLevel={audioLevel}
+                beatTrigger={beatTrigger}
+                onGoToStadium={menuGoToStadium}
+                lanyardData={lanyardData}
+              />
+            )}
+
+            {scene === "stadium" && (
+              <StadiumSceneContent
+                audioLevel={audioLevel}
+                beatTrigger={beatTrigger}
+                lanyardData={lanyardData}
+              />
+            )}
+          </Suspense>
+        </SceneErrorBoundary>
+
+        <ContactShadows
+          position={[0, 0, 0]}
+          opacity={0.3}
+          scale={15}
+          blur={3}
+          color={COLORS.electricPurple}
+        />
+
+        <SceneErrorBoundary>
+          <Suspense fallback={null}>
+            <EffectComposer>
+              <Bloom
+                luminanceThreshold={0.1}
+                luminanceSmoothing={0.2}
+                height={300}
+                intensity={0.8 + audioLevel * 0.3}
+              />
+              <Vignette opacity={0.5} />
+            </EffectComposer>
+          </Suspense>
+        </SceneErrorBoundary>
 
         {scene === "stadium" && (
-          <StadiumScene
-            key="stadium"
-            audioLevel={audioLevel}
-            beatTrigger={beatTrigger}
-            onBack={goBack}
-            lanyardData={lanyardData}
+          <CameraControls makeDefault />
+        )}
+
+        {scene !== "stadium" && (
+          <OrbitControls
+            enableZoom={scene === "menu" ? false : true}
+            enablePan={scene === "menu" ? false : true}
+            autoRotate={false}
+            maxPolarAngle={scene === "menu" ? Math.PI / 2 : Math.PI / 2.5}
+            minPolarAngle={scene === "menu" ? Math.PI / 3 : Math.PI / 4}
+            minDistance={scene === "menu" ? undefined : 6}
+            maxDistance={scene === "menu" ? undefined : 15}
           />
         )}
-      </AnimatePresence>
+      </Canvas>
+
+      {/* Overlay UI - always rendered outside Canvas */}
+      {scene === "menu" && (
+        <motion.div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-50">
+          <motion.h1
+            className="text-8xl font-bold text-white mb-12 font-display relative z-50"
+            style={{
+              textShadow: `0 0 40px ${COLORS.lavenderPurple}, 0 0 80px ${COLORS.magentaLila}, 0 0 120px ${COLORS.magentaLila}`,
+              background: `linear-gradient(90deg, ${COLORS.lavenderPurple}, ${COLORS.magentaLila}, ${COLORS.luminousLavender})`,
+              WebkitBackgroundClip: "text",
+              WebkitTextFillColor: "transparent",
+              animation: `pulseGlow 4s ease-in-out infinite`,
+            }}
+          >
+            LUXURIUM
+          </motion.h1>
+
+          <motion.button
+            onClick={menuEnter}
+            className="group relative z-50 pointer-events-auto px-16 py-5 text-2xl font-bold text-white rounded-full bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 transition-all duration-300 shadow-[0_0_30px_rgba(168,85,247,0.5)] hover:shadow-[0_0_60px_rgba(168,85,247,0.7)] overflow-hidden"
+            whileHover={{ scale: 1.05, rotate: [0, -2, 0, 2, 0] }}
+            whileTap={{ scale: 0.95 }}
+            style={{ animation: `buttonGlow 2s ease-in-out infinite` }}
+          >
+            <span className="relative z-10">ENTER</span>
+            <div className="absolute inset-0 bg-gradient-to-r from-pink-500 via-purple-500 to-blue-500 opacity-0 group-hover:opacity-20 transition-opacity" />
+          </motion.button>
+        </motion.div>
+      )}
+
+      {scene === "aristocracy" && (
+        <div className="absolute bottom-10 flex gap-4">
+          <motion.button
+            onClick={goBack}
+            className="px-8 py-3 text-lg font-semibold text-white rounded-full bg-black/50 border border-purple-500/50 hover:bg-black/70 transition-all duration-300"
+            whileHover={{ scale: 1.05 }}
+          >
+            MENU
+          </motion.button>
+          <motion.button
+            onClick={menuGoToStadium}
+            className="px-8 py-3 text-lg font-semibold text-white rounded-full bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 transition-all duration-300"
+            whileHover={{ scale: 1.05 }}
+          >
+            STADIUM
+          </motion.button>
+        </div>
+      )}
+
+      {scene === "stadium" && (
+        <div className="absolute bottom-10 flex gap-4">
+          <motion.button
+            onClick={goBack}
+            className="px-8 py-3 text-lg font-semibold text-white rounded-full bg-black/50 border border-purple-500/50 hover:bg-black/70 transition-all duration-300"
+            whileHover={{ scale: 1.05 }}
+          >
+            ARISTOCRACY
+          </motion.button>
+        </div>
+      )}
+
+      <style jsx>{`
+        @keyframes pulseGlow {
+          0%, 100% { opacity: 1; }
+          50% { opacity: 0.8; }
+        }
+        @keyframes buttonGlow {
+          0%, 100% { box-shadow: 0 0 20px rgba(168, 85, 247, 0.5); }
+          50% { box-shadow: 0 0 40px rgba(232, 121, 249, 0.7); }
+        }
+      `}</style>
     </div>
   );
 }
@@ -268,111 +436,20 @@ function useLanyardData(userId?: string, fallbackName: string = "Luxurium") {
 }
 
 // ============================================================================
-// MENU SCENE - 2022 Style
+// MENU SCENE CONTENT - 2022 Style
 // ============================================================================
 
-function MenuScene({ audioLevel, beatTrigger, onEnter }: {
+function MenuSceneContent({ audioLevel, beatTrigger }: {
   audioLevel: number;
   beatTrigger: number;
-  onEnter: () => void;
 }) {
   const [hovered, setHovered] = useState(false);
 
   return (
-    <div className="fixed inset-0">
-      <Canvas camera={{ position: [0, 0, 6], fov: 45 }}>
-        <color attach="background" args={[COLORS.deepVioletBlack]} />
-
-        <ambientLight intensity={0.2} color={COLORS.lavenderPurple} />
-        <ambientLight intensity={0.1} color={COLORS.icyVioletWhite} />
-
-        <directionalLight
-          position={[10 * Math.sin(Date.now() * 0.0005), 10, 10 * Math.cos(Date.now() * 0.0005)]}
-          intensity={0.8 + audioLevel * 0.5 + beatTrigger * 0.3}
-          color={COLORS.magentaLila}
-        />
-        <directionalLight
-          position={[-5, 5, -5]}
-          intensity={0.4 + audioLevel * 0.3}
-          color={COLORS.electricPurple}
-        />
-
-        <CentralFloatingObject audioLevel={audioLevel} beatTrigger={beatTrigger} hovered={hovered} />
-
-        <ParticleField audioLevel={audioLevel} count={200} />
-
-        <ContactShadows
-          position={[0, 0, 0]}
-          opacity={0.3}
-          scale={15}
-          blur={3}
-          color={COLORS.electricPurple}
-        />
-
-        <Environment preset="sunset" />
-
-        <EffectComposer>
-          <Bloom
-            luminanceThreshold={0.1}
-            luminanceSmoothing={0.2}
-            height={300}
-            intensity={0.8 + audioLevel * 0.3}
-          />
-          <Vignette opacity={0.5} />
-        </EffectComposer>
-
-        <OrbitControls
-          enableZoom={false}
-          enablePan={false}
-          autoRotate={false}
-          maxPolarAngle={Math.PI / 2}
-          minPolarAngle={Math.PI / 3}
-        />
-      </Canvas>
-
-      <motion.div
-        className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-50"
-        initial={{ opacity: 1 }}
-        animate={{ opacity: 1 }}
-      >
-        <motion.h1
-          className="text-8xl font-bold text-white mb-12 font-display relative z-50"
-          style={{
-            textShadow: `0 0 40px ${COLORS.lavenderPurple}, 0 0 80px ${COLORS.magentaLila}, 0 0 120px ${COLORS.magentaLila}`,
-            background: `linear-gradient(90deg, ${COLORS.lavenderPurple}, ${COLORS.magentaLila}, ${COLORS.luminousLavender})`,
-            WebkitBackgroundClip: "text",
-            WebkitTextFillColor: "transparent",
-            animation: `pulseGlow 4s ease-in-out infinite`,
-          }}
-        >
-          LUXURIUM
-        </motion.h1>
-
-        <motion.button
-          onClick={onEnter}
-          className="group relative z-50 pointer-events-auto px-16 py-5 text-2xl font-bold text-white rounded-full bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 transition-all duration-300 shadow-[0_0_30px_rgba(168,85,247,0.5)] hover:shadow-[0_0_60px_rgba(168,85,247,0.7)] overflow-hidden"
-          whileHover={{ scale: 1.05, rotate: [0, -2, 0, 2, 0] }}
-          whileTap={{ scale: 0.95 }}
-          style={{
-            animation: `buttonGlow 2s ease-in-out infinite`,
-          }}
-        >
-          <span className="relative z-10">ENTER</span>
-          <div className="absolute inset-0 bg-gradient-to-r from-pink-500 via-purple-500 to-blue-500 opacity-0 group-hover:opacity-20 transition-opacity" />
-        </motion.button>
-      </motion.div>
-
-      <style jsx>{`
-        @keyframes pulseGlow {
-          0%, 100% { opacity: 1; }
-          50% { opacity: 0.8; }
-        }
-        @keyframes buttonGlow {
-          0%, 100% { box-shadow: 0 0 20px rgba(168, 85, 247, 0.5); }
-          50% { box-shadow: 0 0 40px rgba(232, 121, 249, 0.7); }
-        }
-      `}</style>
-    </div>
+    <SceneErrorBoundary>
+      <CentralFloatingObject audioLevel={audioLevel} beatTrigger={beatTrigger} hovered={hovered} />
+      <ParticleField audioLevel={audioLevel} count={200} />
+    </SceneErrorBoundary>
   );
 }
 
@@ -490,10 +567,9 @@ function ParticleField({ audioLevel, count }: { audioLevel: number; count: numbe
 // ARISTOCRACY SCENE - 2021 Finisher Style
 // ============================================================================
 
-function AristocracyScene({ audioLevel, beatTrigger, onBack, onGoToStadium, lanyardData }: {
+function AristocracySceneContent({ audioLevel, beatTrigger, onGoToStadium, lanyardData }: {
   audioLevel: number;
   beatTrigger: number;
-  onBack: () => void;
   onGoToStadium: () => void;
   lanyardData: { avatar: string | null; displayName: string | null };
 }) {
@@ -523,85 +599,30 @@ function AristocracyScene({ audioLevel, beatTrigger, onBack, onGoToStadium, lany
   }, [clicked]);
 
   return (
-    <div className="fixed inset-0">
-      <Canvas camera={{ position: [0, 2, 8], fov: 50 }}>
-        <color attach="background" args={[COLORS.deepVioletBlack]} />
+    <SceneErrorBoundary>
+      <AristocracyEnvironment audioLevel={audioLevel} beatTrigger={beatTrigger} />
+      <ContactShadows position={[0, 0, 0]} opacity={0.25} scale={20} blur={4} />
 
-        <ambientLight intensity={0.25} color={COLORS.violetMidnight} />
-        <directionalLight
-          position={[15, 25, 10]}
-          intensity={0.9 + audioLevel * 0.3}
-          color={COLORS.magentaLila}
-          castShadow
-        />
-        <directionalLight
-          position={[-10, -5, -10]}
-          intensity={0.3}
-          color={COLORS.lavenderPurple}
-        />
-
-        <AristocracyEnvironment audioLevel={audioLevel} beatTrigger={beatTrigger} />
-
-        <ContactShadows position={[0, 0, 0]} opacity={0.25} scale={20} blur={4} />
-
-        <Environment preset="sunset" />
-
-        <EffectComposer>
-          <Bloom
-            luminanceThreshold={0.1}
-            luminanceSmoothing={0.2}
-            height={300}
-            intensity={0.9 + audioLevel * 0.3}
-          />
-          <Vignette opacity={0.6} />
-          <ChromaticAberration />
-        </EffectComposer>
-
-        <OrbitControls
-          enableZoom={true}
-          enablePan={true}
-          minDistance={6}
-          maxDistance={15}
-          maxPolarAngle={Math.PI / 2.5}
-          minPolarAngle={Math.PI / 4}
-        />
-      </Canvas>
-
-      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-        <motion.div
-          className="cursor-pointer"
-          onClick={() => setClicked(true)}
-          onDoubleClick={() => setClicked(true)}
-        >
+      <group position={[0, 2.2, 0]} onClick={() => setClicked(true)} onDoubleClick={() => setClicked(true)}>
+        <React.Suspense fallback={null}>
           <AristocracyTitle audioLevel={audioLevel} beatTrigger={beatTrigger} />
-        </motion.div>
+        </React.Suspense>
+      </group>
 
-        {clicked && lightningNodes.map((node) => (
-          <LightningStrike key={node.id} x={node.x} y={node.y} z={node.z} audioLevel={audioLevel} />
-        ))}
-      </div>
-
-      <div className="absolute bottom-10 flex gap-4">
-        <motion.button
-          onClick={onBack}
-          className="px-8 py-3 text-lg font-semibold text-white rounded-full bg-black/50 border border-purple-500/50 hover:bg-black/70 transition-all duration-300"
-          whileHover={{ scale: 1.05 }}
-        >
-          MENU
-        </motion.button>
-        <motion.button
-          onClick={onGoToStadium}
-          className="px-8 py-3 text-lg font-semibold text-white rounded-full bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 transition-all duration-300"
-          whileHover={{ scale: 1.05 }}
-        >
-          STADIUM
-        </motion.button>
-      </div>
-    </div>
+      {clicked && lightningNodes.map((node) => (
+        <LightningStrike key={node.id} x={node.x} y={node.y} z={node.z} audioLevel={audioLevel} />
+      ))}
+    </SceneErrorBoundary>
   );
 }
 
-// Aristocracy 3D Title component
+// Aristocracy 3D Title component with Suspense
+const AristocracyTitleWithSuspense = (props: { audioLevel: number; beatTrigger: number }) => (
+  <React.Suspense fallback={null}>
+    <AristocracyTitle {...props} />
+  </React.Suspense>
+);
+
 function AristocracyTitle({ audioLevel, beatTrigger }: {
   audioLevel: number;
   beatTrigger: number;
@@ -745,67 +766,20 @@ function CentralStructure({ audioLevel, beatTrigger }: {
 // STADIUM SCENE - 2023 Finisher Style
 // ============================================================================
 
-function StadiumScene({ audioLevel, beatTrigger, onBack, lanyardData }: {
+function StadiumSceneContent({ audioLevel, beatTrigger, lanyardData }: {
   audioLevel: number;
   beatTrigger: number;
-  onBack: () => void;
   lanyardData: { avatar: string | null; displayName: string | null };
 }) {
-  const cameraControlsRef = useRef<any>(null!);
   const avatarUrl = lanyardData.avatar || "/images/members/lux/char-01.jpg";
-  const [avatarTexture] = useTexture([avatarUrl]);
-
-  // Auto-camera flythrough on mount
-  useEffect(() => {
-    const timeout = setTimeout(() => {
-      if (cameraControlsRef.current) {
-        cameraControlsRef.current.setTarget(0, 1, 0, true);
-        cameraControlsRef.current.setCamera(0, 4, 15, 0.8, true);
-      }
-    }, 500);
-    return () => clearTimeout(timeout);
-  }, []);
+  const avatarTexture = useTexture(avatarUrl) as THREE.Texture;
 
   return (
-    <div className="fixed inset-0">
-      <Canvas camera={{ position: [0, 5, 12], fov: 45 }}>
-        <color attach="background" args={[COLORS.deepVioletBlack]} />
-
-        <ambientLight intensity={0.3} color={COLORS.lavenderPurple} />
-        <ambientLight intensity={0.1} color={COLORS.violetMidnight} />
-
-        <StadiumLights audioLevel={audioLevel} beatTrigger={beatTrigger} />
-
-        <StadiumAudience audioLevel={audioLevel} avatarTexture={avatarTexture} />
-
-        <Environment preset="sunset" />
-
-        <EffectComposer>
-          <Bloom
-            luminanceThreshold={0.1}
-            luminanceSmoothing={0.2}
-            height={400}
-            intensity={0.8 + audioLevel * 0.3}
-          />
-          <Vignette opacity={0.7} />
-          <DepthOfField focusDistance={0} bokehScale={0.5} />
-        </EffectComposer>
-
-        <CameraControls ref={cameraControlsRef} />
-      </Canvas>
-
+    <SceneErrorBoundary>
+      <StadiumLights audioLevel={audioLevel} beatTrigger={beatTrigger} />
+      <StadiumAudience audioLevel={audioLevel} avatarTexture={avatarTexture} />
       <LuxTitleAbove />
-
-      <div className="absolute bottom-10 flex gap-4">
-        <motion.button
-          onClick={onBack}
-          className="px-8 py-3 text-lg font-semibold text-white rounded-full bg-black/50 border border-purple-500/50 hover:bg-black/70 transition-all duration-300"
-          whileHover={{ scale: 1.05 }}
-        >
-          ARISTOCRACY
-        </motion.button>
-      </div>
-    </div>
+    </SceneErrorBoundary>
   );
 }
 

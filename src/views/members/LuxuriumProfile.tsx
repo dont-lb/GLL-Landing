@@ -54,8 +54,11 @@ export function LuxProfile({ member }: { member: Member }) {
   const analyserRef = useRef<AnalyserNode | null>(null);
   const rafRef = useRef<number>(0);
   const lastBeatTimeRef = useRef<number>(0);
+  const audioInitializedRef = useRef(false);
 
+  // Handler for ENTER - advances scene immediately, audio setup happens async in background
   const menuEnter = useCallback(() => {
+    // Sincrony state change to proceed to next scene
     setScene("aristocracy");
   }, []);
 
@@ -68,8 +71,11 @@ export function LuxProfile({ member }: { member: Member }) {
     else if (scene === "stadium") setScene("aristocracy");
   }, [scene]);
 
-  // Audio setup
+  // Audio setup - non-blocking with fallback
   useEffect(() => {
+    if (audioInitializedRef.current) return;
+    audioInitializedRef.current = true;
+
     const setupAudio = async () => {
       try {
         const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -113,7 +119,8 @@ export function LuxProfile({ member }: { member: Member }) {
         if (!hasAudio) {
           setAudioReady(true);
         }
-      } catch {
+      } catch (err) {
+        console.warn('Audio placeholder fallback:', err);
         setAudioReady(true);
       }
     };
@@ -324,12 +331,12 @@ function MenuScene({ audioLevel, beatTrigger, onEnter }: {
       </Canvas>
 
       <motion.div
-        className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none"
+        className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-50"
         initial={{ opacity: 1 }}
         animate={{ opacity: 1 }}
       >
         <motion.h1
-          className="text-8xl font-bold text-white mb-12 font-display"
+          className="text-8xl font-bold text-white mb-12 font-display relative z-50"
           style={{
             textShadow: `0 0 40px ${COLORS.lavenderPurple}, 0 0 80px ${COLORS.magentaLila}, 0 0 120px ${COLORS.magentaLila}`,
             background: `linear-gradient(90deg, ${COLORS.lavenderPurple}, ${COLORS.magentaLila}, ${COLORS.luminousLavender})`,
@@ -343,7 +350,7 @@ function MenuScene({ audioLevel, beatTrigger, onEnter }: {
 
         <motion.button
           onClick={onEnter}
-          className="group relative px-16 py-5 text-2xl font-bold text-white rounded-full bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 transition-all duration-300 shadow-[0_0_30px_rgba(168,85,247,0.5)] hover:shadow-[0_0_60px_rgba(168,85,247,0.7)] overflow-hidden"
+          className="group relative z-50 pointer-events-auto px-16 py-5 text-2xl font-bold text-white rounded-full bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 transition-all duration-300 shadow-[0_0_30px_rgba(168,85,247,0.5)] hover:shadow-[0_0_60px_rgba(168,85,247,0.7)] overflow-hidden"
           whileHover={{ scale: 1.05, rotate: [0, -2, 0, 2, 0] }}
           whileTap={{ scale: 0.95 }}
           style={{
